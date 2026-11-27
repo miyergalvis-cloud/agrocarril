@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgroCarril · Asistente del proyecto</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+  :root {
+    --fg: #1f1f1d; --muted: #6b6a66; --bg: #f9f9f7; --panel: #ffffff; --line: #e4e2dc;
+    --ok: #2e7d4f; --warn: #b26a00; --bad: #c0392b; --c1: #2a78d6; --c2: #eb6834;
+    --grid: #ecebe6; --ref: #9a9890; --radius: 10px;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --serif: Georgia, "Times New Roman", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #ecebe6; --muted: #a3a19a; --bg: #1a1a18; --panel: #232321; --line: #3a3935;
+      --ok: #5cbf86; --warn: #e3a447; --bad: #ef7a6c; --c1: #6aa6ee; --c2: #f28f5c; --grid: #2f2e2b; --ref: #77756e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; }
+  .ac { max-width: 1100px; margin: 0 auto; padding: 32px 20px 60px; display: flex; flex-direction: column; gap: 36px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: 32px; margin: 0 0 10px; }
+  h2 { font-size: 19px; font-weight: 600; margin: 0 0 6px; }
+  .lead { margin: 0; max-width: 62em; line-height: 1.55; }
+  .lead b { font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; color: var(--muted); margin: 0 0 14px; max-width: 62em; line-height: 1.45; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .card .label, .card .sub { font-size: 13px; color: var(--muted); }
+  .card .value { font-family: var(--serif); font-size: 30px; font-variant-numeric: tabular-nums; }
+  .chart { position: relative; min-height: 260px; width: 100%; }
+  .chart svg { display: block; width: 100%; }
+  .chart .tick text { fill: var(--muted); font-size: 12px; }
+  .chart .domain { stroke: var(--line); }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.15);
+    border-radius: 8px; padding: 8px 12px; font-size: 12px; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; z-index: 2; }
+  .tip .muted { color: var(--muted); }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  a { color: inherit; }
+  .bad, .lvl-ROJO { color: var(--bad); }
+  .warn, .lvl-AMARILLO { color: var(--warn); }
+  .lvl-VERDE { color: var(--ok); }
+  .err { color: var(--muted); font-size: 13px; }
+  .bol { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 10px; min-height: 110px; }
+  .bol-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; border: 1px solid currentColor; }
+  .bol-title { font-size: 18px; font-weight: 600; margin: 0; }
+  .bol-body { white-space: pre-line; line-height: 1.55; margin: 0; }
+  .bol-src { font-size: 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+  .help { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; line-height: 1.55; }
+  .help ul { margin: 6px 0 0; padding-left: 1.2em; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ul { line-height: 1.55; max-width: 62em; }
+  .banner { background: var(--panel); border: 1px solid var(--bad); color: var(--fg); border-radius: var(--radius); padding: 14px 18px; line-height: 1.5; }
+  .banner[hidden] { display: none; }
+  footer { font-size: 12px; color: var(--muted); }
+  .chat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; }
+  .chat-log { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; max-height: 460px; overflow-y: auto; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--c1); color: #fff; }
+  .msg.bot { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); }
+  .msg.bot .srcs { margin-top: 8px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+  .msg.wait { color: var(--muted); font-style: italic; }
+  .chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+  .chat-form textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 200px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  .chat-form button, .chips button { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  .chat-form button[type=submit] { background: var(--c1); color: #fff; border-color: var(--c1); }
+  .chat-form button:disabled { opacity: .6; cursor: default; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }
+  .chips button { font-size: 13px; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<div class="ac">
+
+  <header>
+    <h1>AgroCarril · Asistente del proyecto</h1>
+    <p class="lead">La línea base vigente suma <b id="k-total">—</b> repartidos en <b id="k-semanas">—</b> semanas. Esta es la semana <b id="k-actual">—</b> y, según el plan, a su cierre deberían haberse ejecutado <b id="k-pv">—</b>, el <b id="k-pct">—</b> del total. Todavía no hay datos de avance ni de gasto real para comparar.</p>
+    <p class="note" style="margin-top:8px">El cronograma, el presupuesto, los hitos y los boletines se leen en vivo de Google Sheets cada vez que se abre la página. Datos leídos: <span id="leido">—</span>.</p>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <section class="cards">
+    <div class="card"><span class="label">Costo de construcción · línea base</span><span class="value" id="c-total">—</span><span class="sub">Suma de las actividades de la hoja Presupuesto, incluidas las variables de cambio</span></div>
+    <div class="card"><span class="label">Plazo planeado</span><span class="value"><span id="c-semanas">—</span> semanas</span><span class="sub">Del 28 sep 2026 al <span id="c-fin">—</span></span></div>
+    <div class="card"><span class="label">Semana actual</span><span class="value" id="c-actual">—</span><span class="sub"><span id="c-ini">—</span> a <span id="c-finsem">—</span></span></div>
+    <div class="card"><span class="label">Valor planeado acumulado al cierre de esta semana</span><span class="value" id="c-pv">—</span><span class="sub"><span id="c-pct">—</span> del total planeado</span></div>
+  </section>
+
+  <section id="boletin">
+    <h2>Último boletín de riesgos externos</h2>
+    <p class="note">Lo escribe el asistente cada mañana (lunes: reporte completo; martes a viernes: revisión rápida de noticias) en la hoja «Boletines AgroCarril».</p>
+    <div class="bol" id="bol-ultimo"><p class="err">Cargando…</p></div>
+  </section>
+
+  <section>
+    <h2>Boletines anteriores</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Fecha</th><th>Tipo</th><th>Nivel</th><th>Titular</th></tr></thead>
+      <tbody id="tb-boletines"></tbody>
+    </table></div>
+  </section>
+
+  <section id="asistente">
+    <h2>Pregúntale al asistente</h2>
+    <p class="note">Responde con los datos del proyecto que esta página acaba de leer y busca en internet cuando la pregunta lo necesita. Cada respuesta tiene un costo en la API de Claude.</p>
+    <div class="chat">
+      <div class="chat-log" id="chat-log" aria-live="polite">
+        <div class="msg bot">Hola. Pregúntame por el cronograma, el presupuesto, los hitos, los boletines o por noticias que puedan afectar a AgroCarril.</div>
+      </div>
+      <div class="chips" id="chips">
+        <button type="button">¿Qué debería estar en ejecución esta semana?</button>
+        <button type="button">¿Qué hitos vienen en los próximos dos meses?</button>
+        <button type="button">¿Hay bloqueos hoy en la Panamericana que nos afecten?</button>
+        <button type="button">Resume el último boletín en tres puntos para la reunión</button>
+      </div>
+      <form class="chat-form" id="chat-form">
+        <textarea id="chat-input" placeholder="Escribe tu pregunta…" aria-label="Pregunta para el asistente" rows="1"></textarea>
+        <button type="submit" id="chat-send">Enviar</button>
+      </form>
+    </div>
+  </section>
+
+  <section>
+    <h2>Curva S planeada: valor planeado acumulado por semana</h2>
+    <p class="note">Cada actividad reparte su presupuesto por igual entre su semana de inicio y la de fin. La línea punteada marca la semana actual y los puntos marcan cuándo termina cada entregable (1.1 a 1.6) según el cronograma.</p>
+    <div class="chart" id="chart-curva"></div>
+  </section>
+
+  <section>
+    <h2>Valor planeado en cada semana</h2>
+    <p class="note">El pico de la semana 3 es el impuesto extraordinario del Otrosí 1 (actividad 1.11.1). El cronograma no le asigna semana, así que se ubicó en la semana en que se firmó el otrosí (14 oct 2026).</p>
+    <div class="chart" id="chart-semanal"></div>
+  </section>
+
+  <section>
+    <h2>Actividades programadas para esta semana</h2>
+    <p class="note">Lo que debería estar en ejecución hoy según el cronograma. Sirve como lista de chequeo para la reunión semanal de seguimiento.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Código</th><th>Actividad</th><th>Inicio</th><th>Fin</th><th class="num">Presupuesto</th></tr></thead>
+      <tbody id="tb-actual"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Presupuesto y fechas por entregable</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Entregable</th><th class="num">Presupuesto</th><th class="num">% del total</th><th>Inicio</th><th>Fin</th></tr></thead>
+      <tbody id="tb-entregables"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Hitos: hoja Hitos frente al cronograma</h2>
+    <p class="note">La hoja Hitos usa meses de 4 semanas y un horizonte de 25 meses (100 semanas), anterior a los otrosíes. El cronograma actual llega a 124 semanas.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Hito</th><th>Descripción</th><th class="num">Semana según hoja Hitos</th><th class="num">Semana según cronograma</th><th>Fecha según cronograma</th><th class="num">Diferencia (semanas)</th></tr></thead>
+      <tbody id="tb-hitos"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Evolución del valor según el contrato y los otrosíes</h2>
+    <p class="note">Valores tal como aparecen en cada documento (copiados el 24 nov 2026). La suma de actividades del presupuesto da <b id="q-suma">—</b>, mientras que el Otrosí 5 fija el costo de construcción en <b id="q-ot5">—</b>: una diferencia de <b id="q-dif">—</b>. Es casi exactamente el valor del Otrosí 4 (USD 306.700), que el Otrosí 1 ya había sumado al costo de construcción y el Otrosí 4 vuelve a sumar.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Documento</th><th>Fecha</th><th class="num">Adición</th><th class="num">Costo de construcción</th><th class="num">Valor total del proyecto</th><th>Plazo</th></tr></thead>
+      <tbody id="tb-contrato"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Documentos del proyecto</h2>
+    <p class="note">Los documentos (contrato, otrosíes, actas) están en la carpeta del proyecto en Google Drive: <a id="link-carpeta" target="_blank" rel="noopener">abrir carpeta «gerencia de proyectos»</a>. Solo la ven quienes tienen acceso a ella.</p>
+  </section>
+
+  <details>
+    <summary>Supuestos y cómo se calculó</summary>
+    <ul>
+      <li>La semana 1 empieza el 28 sep 2026, fecha de inicio del contrato. El plazo es el del Otrosí 3 (124 semanas).</li>
+      <li>El presupuesto de cada actividad es la columna «presupuesto después de las variables» de la hoja Presupuesto. Si esa columna está en cero (Otrosí 4, actividades 1.7), se usa la columna de presupuesto asignado.</li>
+      <li>El valor planeado de cada actividad se reparte por igual entre sus semanas. Es una aproximación: el gasto real suele concentrarse en compras y fundiciones.</li>
+      <li>El impuesto del Otrosí 1 (1.11.1) se ubicó en la semana 3 porque el cronograma no le asigna semanas. Otras actividades del presupuesto sin semanas: <span id="sin-semana">—</span>.</li>
+      <li>Este tablero muestra solo lo planeado. Para calcular SPI, CPI e ICAA falta registrar cada semana el avance real y el gasto real.</li>
+    </ul>
+  </details>
+
+  <footer>AgroCarril · Corredor logístico-ferroviario Montaña A – Montaña B, Popayán (Cauca).</footer>
+</div>
+
+<script>
+/* ============ CONFIGURACIÓN ============
+   Las dos hojas deben estar compartidas como
+   "Cualquier persona con el enlace puede ver" para que esta página las lea. */
+const CONFIG = {
+  EDT_ID: '1jlAXGm5pyLSTfTPFwkEL-Edmd4E4IyUyHie1cb-Cj3M',        // hoja «EDT agrocarril»
+  BOLETINES_ID: '1GLjVhrKU0sTBIYCLevgXRYCkCgJBvm0Z7YLYxux2koM',  // hoja «Boletines AgroCarril»
+  CARPETA_URL: 'https://drive.google.com/drive/folders/1WaxBgXi580aHR0OufR3CPmW_xlncT51O',
+  INICIO: Date.UTC(2026, 8, 28),   // 28 sep 2026 = inicio semana 1
+  SEMANA_IMPUESTO_OT1: 3,          // semana asumida para la actividad 1.11.1
+  // URL del Cloudflare Worker (ver worker.js y README). Vacío = chat desactivado.
+  WORKER_URL: ''
+};
+
+/* Valores copiados del contrato y los otrosíes (24 nov 2026) */
+const CONTRATO = [
+  { orden: 1, documento: 'Contrato', fecha: '2026-09-28', adicion_usd: 0, construccion_usd: 19092791.55, total_usd: 20997255.25, plazo: '117 sem 6 días (28-sep-2026 a 31-dic-2028)' },
+  { orden: 2, documento: 'Otrosí 1 (OT-001)', fecha: '2026-10-14', adicion_usd: 1699756.59, construccion_usd: 21099248.14, total_usd: 23194158.21, plazo: 'sin cambio' },
+  { orden: 3, documento: 'Otrosí 2 (OT-002)', fecha: '2026-10-17', adicion_usd: 595220.78, construccion_usd: 21694468.92, total_usd: 23789378.99, plazo: 'de 112 a 116' },
+  { orden: 4, documento: 'Otrosí 3 (OT-003)', fecha: '2026-10-17', adicion_usd: 90000, construccion_usd: 21784468.92, total_usd: 23879378.99, plazo: 'de 116 a 124' },
+  { orden: 5, documento: 'Otrosí 4', fecha: 'sin fecha de firma', adicion_usd: 306700, construccion_usd: 22091168.92, total_usd: 19399491.55, plazo: 'sin cambio' },
+  { orden: 6, documento: 'Otrosí 5 (OT-005)', fecha: '2026-10-17', adicion_usd: 24000, construccion_usd: 22115168.92, total_usd: 24210078.99, plazo: 'sin cambio' }
+];
+
+/* ============ FORMATOS ============ */
+const usd0 = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const num1 = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const num0 = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 });
+const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const F = {
+  usd: (v) => usd0.format(v),
+  short: (v) => Math.abs(v) >= 1e6 ? 'US$' + num1.format(v / 1e6) + ' M' : Math.abs(v) >= 1e3 ? 'US$' + num0.format(v / 1e3) + ' mil' : usd0.format(v),
+  pct: (v) => num1.format(v) + ' %',
+  int: (v) => num0.format(v),
+  fecha: (s) => { if (!s) return '—'; const d = new Date(s + 'T00:00:00Z'); return isNaN(d) ? s : d.getUTCDate() + ' ' + MESES[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); }
+};
+const DAY = 86400000;
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+const $ = (id) => document.getElementById(id);
+const setText = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+const safeUrl = (u) => /^https?:\/\//.test(u) ? u : null;
+
+/* Convierte "$22.857,80", "22857.8", "$1.000" o "22,857.80" en número */
+function toNum(s) {
+  if (typeof s === 'number') return s;
+  if (s == null) return 0;
+  let t = String(s).trim();
+  const hadSign = /\$/.test(t);
+  t = t.replace(/[$\sUSD]/g, '');
+  if (!t || t === '-') return 0;
+  const neg = /^-/.test(t); t = t.replace(/^-/, '');
+  const lastDot = t.lastIndexOf('.'), lastComma = t.lastIndexOf(',');
+  if (lastDot >= 0 && lastComma >= 0) {
+    t = lastComma > lastDot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  } else if (lastComma >= 0) {
+    t = /^\d{1,3}(,\d{3})+$/.test(t) && !hadSign ? t.replace(/,/g, '') : t.replace(/\./g, '').replace(',', '.');
+  } else if (lastDot >= 0) {
+    if (/^\d{1,3}(\.\d{3})+$/.test(t) && (hadSign || (t.match(/\./g) || []).length > 1)) t = t.replace(/\./g, '');
+  }
+  const v = parseFloat(t);
+  return isNaN(v) ? 0 : (neg ? -v : v);
+}
+
+/* ============ LECTURA DE GOOGLE SHEETS ============ */
+function parseCSV(text) {
+  const rows = []; let row = [], field = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (c !== '\r') field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+async function leerHoja(id, hoja, rango) {
+  const url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(hoja)}&range=${rango}&_=${Date.now()}`;
+  const r = await fetch(url);
+  const t = await r.text();
+  if (!r.ok || /^\s*<!DOCTYPE|<html/i.test(t)) throw new Error(`No se pudo leer la hoja «${hoja}». Revisa que esté compartida como «Cualquier persona con el enlace puede ver».`);
+  return parseCSV(t);
+}
+
+/* ============ CÁLCULOS ============ */
+const ENT = { '1.1': '1.1 Sistema de cimentaciones', '1.2': '1.2 Obras civiles Estación A, CEDI y pilares', '1.3': '1.3 Superestructura del puente y puntos de embarque',
+  '1.4': '1.4 Sistema ferroviario y de transferencia', '1.5': '1.5 Sistemas tecnológicos y software', '1.6': '1.6 Pruebas y puesta en marcha', '1.7': '1.7 Vagón cisterna y bombeo (OT-004)' };
+const entregable = (c) => ENT[c.split('.').slice(0, 2).join('.')] || '1.8–1.14 Variables de cambio (AVC / OT-001)';
+
+function construirActividades(cronoRaw, presRaw) {
+  const crono = cronoRaw.filter((r) => r[0] && /^\d/.test(r[0].trim()) && r[4] && r[5])
+    .map((r) => ({ codigo: r[0].trim().replace(/,/g, '.'), actividad: (r[1] || '').trim(), sem_inicio: parseInt(r[4], 10), sem_fin: parseInt(r[5], 10) }))
+    .filter((r) => !isNaN(r.sem_inicio) && !isNaN(r.sem_fin));
+  const pres = presRaw.filter((r) => r[0] && /^\d+(\.\d+)*$/.test(r[0].trim()))
+    .map((r) => ({ codigo: r[0].trim(), actividad: (r[1] || '').trim(), asignado: toNum(r[2]), despues: toNum(r[5]) }));
+  const codes = pres.map((p) => p.codigo);
+  const hoja = (c) => !codes.some((o) => o !== c && o.startsWith(c + '.'));
+  const valor = (p) => p.despues > 0 ? p.despues : p.asignado;
+  const byCode = new Map(pres.filter((p) => hoja(p.codigo)).map((p) => [p.codigo, p]));
+  const alt = (c) => {
+    if (byCode.has(c)) return c;
+    const m = c.match(/^(1\.\d+)\.200(\d)$/); if (m && byCode.has(m[1] + '.' + m[2])) return m[1] + '.' + m[2];
+    const p = c.split('.'); if (p.length === 3) { const k = `${p[0]}.${p[1]}.1.${p[2]}`; if (byCode.has(k)) return k; }
+    return null;
+  };
+  const usados = new Set(), out = [];
+  crono.forEach((a) => {
+    const k = alt(a.codigo); if (k) usados.add(k);
+    out.push({ ...a, presupuesto_usd: k ? valor(byCode.get(k)) : 0, entregable: entregable(a.codigo), sin_semana: false });
+  });
+  byCode.forEach((p, k) => {
+    if (usados.has(k) || valor(p) <= 0) return;
+    const imp = k === '1.11.1', w = CONFIG.SEMANA_IMPUESTO_OT1;
+    out.push({ codigo: k, actividad: p.actividad, sem_inicio: imp ? w : null, sem_fin: imp ? w : null, presupuesto_usd: valor(p), entregable: entregable(k), sin_semana: !imp });
+  });
+  out.forEach((a) => {
+    a.fecha_inicio = a.sem_inicio ? iso(CONFIG.INICIO + 7 * DAY * (a.sem_inicio - 1)) : '';
+    a.fecha_fin = a.sem_fin ? iso(CONFIG.INICIO + 7 * DAY * a.sem_fin - DAY) : '';
+  });
+  return out;
+}
+
+function construirSemanas(acts) {
+  const xs = acts.filter((a) => a.sem_inicio && a.sem_fin);
+  const W = Math.max(...xs.map((a) => a.sem_fin));
+  const pv = new Array(W + 1).fill(0);
+  xs.forEach((a) => { const d = a.sem_fin - a.sem_inicio + 1; for (let w = a.sem_inicio; w <= a.sem_fin; w++) pv[w] += a.presupuesto_usd / d; });
+  const tot = pv.reduce((s, v) => s + v, 0);
+  let acc = 0; const rows = [];
+  for (let w = 1; w <= W; w++) {
+    acc += pv[w];
+    rows.push({ semana: w, inicio: iso(CONFIG.INICIO + 7 * DAY * (w - 1)), fin: iso(CONFIG.INICIO + 7 * DAY * (w - 1) + 6 * DAY),
+      pv_semana: pv[w], pv_acum: acc, pct: acc / tot * 100, activas: xs.filter((a) => a.sem_inicio <= w && w <= a.sem_fin).length });
+  }
+  return rows;
+}
+
+function construirHitos(hitosRaw, acts) {
+  return hitosRaw.filter((r) => /^H-\d+/.test((r[0] || '').trim())).map((r) => {
+    const k = ((r[4] || '').match(/^\s*(1\.\d+)/) || [])[1];
+    const mes = parseInt(((r[2] || '').match(/(\d+)/) || [])[1], 10);
+    const xs = acts.filter((a) => k && a.codigo.startsWith(k + '.') && a.sem_fin);
+    const fin = xs.length ? Math.max(...xs.map((a) => a.sem_fin)) : null;
+    return { codigo: r[0].trim(), hito: r[1] || '', sem_hoja: isNaN(mes) ? null : mes * 4, sem_fin: fin,
+      fecha_fin: fin ? iso(CONFIG.INICIO + 7 * DAY * fin - DAY) : '', desfase: (fin && !isNaN(mes)) ? fin - mes * 4 : null };
+  });
+}
+
+function construirBoletines(raw) {
+  if (!raw.length) return [];
+  const h = raw[0].map((x) => String(x).trim().toLowerCase());
+  return raw.slice(1).filter((r) => r.some((c) => String(c || '').trim())).map((r, i) => {
+    const o = { fila: i + 2 }; h.forEach((k, j) => { o[k] = r[j] || ''; }); return o;
+  }).sort((x, y) => (x.fecha < y.fecha ? 1 : x.fecha > y.fecha ? -1 : y.fila - x.fila));
+}
+
+/* ============ DIBUJO ============ */
+function filaTabla(tbody, celdas) {
+  const tr = document.createElement('tr');
+  celdas.forEach((c) => {
+    const td = document.createElement('td');
+    if (c && typeof c === 'object' && !(c instanceof Node)) {
+      if (c.href) { const a = document.createElement('a'); a.href = c.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = c.text; td.appendChild(a); }
+      else td.textContent = c.text;
+      if (c.cls) td.className = c.cls;
+    } else td.textContent = c ?? '—';
+    tr.appendChild(td);
+  });
+  tbody.appendChild(tr);
+}
+function mensajeTabla(id, n, t) { const tb = $(id); tb.replaceChildren(); const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = n; td.className = 'err'; td.textContent = t; tr.appendChild(td); tb.appendChild(tr); }
+
+function tooltip(el) { let t = el.querySelector('.tip'); if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; el.appendChild(t); } return t; }
+function setTip(tip, lines) { tip.replaceChildren(); lines.forEach((l, i) => { const d = document.createElement('div'); if (i === 0) d.className = 'muted'; d.textContent = l; tip.appendChild(d); }); }
+function placeTip(el, tip, x, y) { const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(el.clientWidth - w, x + 12)) + 'px'; tip.style.top = Math.max(0, y - 10) + 'px'; }
+const fmtM = (v) => v === 0 ? '0' : 'US$' + (v / 1e6).toLocaleString('es-CO') + ' M';
+
+function dibujarCurva(el, rows, hitos, cw) {
+  el.replaceChildren();
+  const W = Math.max(280, el.clientWidth), H = 300;
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Curva S del valor planeado acumulado');
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.pv_acum)]).nice().range([H - 28, 12]);
+  const gy = svg.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(fmtM));
+  let ml = 0; gy.selectAll('text').each(function () { ml = Math.max(ml, this.getComputedTextLength()); }); ml = Math.ceil(ml) + 14;
+  gy.attr('transform', `translate(${ml},0)`); gy.select('.domain').remove(); gy.selectAll('.tick line').attr('x2', W - 16 - ml).attr('stroke', 'var(--grid)');
+  const x = d3.scaleLinear().domain([1, rows.length]).range([ml, W - 16]);
+  const nT = W < 500 ? 3 : 6;
+  const xv = d3.range(nT).map((i) => Math.round(1 + (rows.length - 1) * (0.08 + 0.84 * i / (nT - 1))));
+  svg.append('g').attr('transform', `translate(0,${H - 28})`).call(d3.axisBottom(x).tickValues(xv).tickFormat((w) => { const r = rows[w - 1]; return r ? 'S' + w + ' · ' + F.fecha(r.inicio).replace(/^\d+ /, '') : ''; }));
+  if (cw) {
+    svg.append('line').attr('x1', x(cw)).attr('x2', x(cw)).attr('y1', 12).attr('y2', H - 28).style('stroke', 'var(--ref)').attr('stroke-dasharray', '4 3');
+    svg.append('text').attr('x', x(cw) + 4).attr('y', 22).style('fill', 'var(--muted)').style('font-size', '12px').text('Hoy · S' + cw);
+  }
+  svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.semana)).y((r) => y(r.pv_acum))).attr('fill', 'none').style('stroke', 'var(--c1)').attr('stroke-width', 2.25);
+  const byW = new Map(rows.map((r) => [r.semana, r]));
+  svg.append('g').selectAll('circle').data(hitos.filter((h) => h.sem_fin && byW.has(h.sem_fin))).join('circle')
+    .attr('cx', (h) => x(h.sem_fin)).attr('cy', (h) => y(byW.get(h.sem_fin).pv_acum)).attr('r', 4.5).style('fill', 'var(--bg)').style('stroke', 'var(--c2)').attr('stroke-width', 2);
+  const tip = tooltip(el), dot = svg.append('circle').attr('r', 4).style('fill', 'var(--c1)').attr('visibility', 'hidden');
+  svg.append('rect').attr('x', ml).attr('width', W - 16 - ml).attr('height', H - 28).attr('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const [mx, my] = d3.pointer(ev); const w = Math.max(1, Math.min(rows.length, Math.round(x.invert(mx)))); const r = byW.get(w);
+      const hs = hitos.filter((h) => h.sem_fin === w).map((h) => h.codigo + ': fin de ' + h.hito);
+      dot.attr('cx', x(w)).attr('cy', y(r.pv_acum)).attr('visibility', 'visible');
+      setTip(tip, ['Semana ' + w + ' · ' + F.fecha(r.inicio), 'Acumulado: ' + F.usd(r.pv_acum) + ' (' + F.pct(r.pct) + ')', 'En la semana: ' + F.usd(r.pv_semana)].concat(hs));
+      tip.hidden = false; const k = el.clientWidth / W; placeTip(el, tip, x(w) * k, my * k);
+    }).on('pointerleave', () => { tip.hidden = true; dot.attr('visibility', 'hidden'); });
+}
+
+function dibujarSemanal(el, rows, cw) {
+  el.replaceChildren();
+  const W = Math.max(280, el.clientWidth), H = 240;
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Valor planeado en cada semana');
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.pv_semana)]).nice().range([H - 28, 10]);
+  const gy = svg.append('g').call(d3.axisLeft(y).ticks(4).tickFormat(fmtM));
+  let ml = 0; gy.selectAll('text').each(function () { ml = Math.max(ml, this.getComputedTextLength()); }); ml = Math.ceil(ml) + 14;
+  gy.attr('transform', `translate(${ml},0)`); gy.select('.domain').remove(); gy.selectAll('.tick line').attr('x2', W - 16 - ml).attr('stroke', 'var(--grid)');
+  const x = d3.scaleBand().domain(rows.map((r) => r.semana)).range([ml, W - 16]).padding(0.15);
+  const step = Math.ceil(rows.length / (W < 500 ? 6 : 12));
+  svg.append('g').attr('transform', `translate(0,${H - 28})`).call(d3.axisBottom(x).tickValues(rows.filter((r) => (r.semana - 1) % step === 0).map((r) => r.semana)).tickFormat((w) => 'S' + w));
+  svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.semana)).attr('width', x.bandwidth())
+    .attr('y', (r) => y(r.pv_semana)).attr('height', (r) => y(0) - y(r.pv_semana)).style('fill', (r) => r.semana === cw ? 'var(--c2)' : 'var(--c1)');
+  const tip = tooltip(el);
+  svg.append('rect').attr('x', ml).attr('width', W - 16 - ml).attr('height', H - 28).attr('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const [mx, my] = d3.pointer(ev); const i = Math.max(0, Math.min(rows.length - 1, Math.floor((mx - ml) / x.step()))); const r = rows[i];
+      setTip(tip, ['Semana ' + r.semana + ' · ' + F.fecha(r.inicio), 'Planeado: ' + F.usd(r.pv_semana), r.activas + ' actividades en curso']);
+      tip.hidden = false; const k = el.clientWidth / W; placeTip(el, tip, mx * k, my * k);
+    }).on('pointerleave', () => { tip.hidden = true; });
+}
+
+function dibujarBoletines(bols) {
+  const el = $('bol-ultimo'); el.replaceChildren();
+  if (!bols.length) { const p = document.createElement('p'); p.className = 'err'; p.textContent = 'Todavía no hay boletines.'; el.appendChild(p); mensajeTabla('tb-boletines', 4, 'Sin boletines todavía.'); return; }
+  const b = bols[0], nivel = String(b.nivel || '').trim().toUpperCase();
+  const head = document.createElement('div'); head.className = 'bol-head';
+  const pill = document.createElement('span'); pill.className = 'pill lvl-' + nivel; pill.textContent = b.nivel || '—';
+  const meta = document.createElement('span'); meta.textContent = F.fecha(b.fecha) + ' · ' + (b.tipo || '') + (b.semana ? ' · semana ' + b.semana : '');
+  head.append(pill, meta);
+  const t = document.createElement('p'); t.className = 'bol-title'; t.textContent = b.titular || '';
+  const body = document.createElement('p'); body.className = 'bol-body'; body.textContent = b.detalle || '';
+  const src = document.createElement('div'); src.className = 'bol-src';
+  String(b.fuentes || '').split(/\s*\|\s*|\n/).filter(Boolean).forEach((u) => {
+    const ok = safeUrl(u.trim());
+    const n = ok ? Object.assign(document.createElement('a'), { href: ok, target: '_blank', rel: 'noopener', textContent: ok.replace(/^https?:\/\/(www\.)?/, '').slice(0, 90) }) : Object.assign(document.createElement('span'), { textContent: u });
+    src.appendChild(n);
+  });
+  el.append(head, t, body, src);
+  const tb = $('tb-boletines'); tb.replaceChildren();
+  bols.forEach((x) => filaTabla(tb, [F.fecha(x.fecha), x.tipo, { text: x.nivel, cls: 'lvl-' + String(x.nivel || '').trim().toUpperCase() }, x.titular]));
+}
+
+/* ============ ARRANQUE ============ */
+let ESTADO = null;
+
+function semanaActual(n) {
+  const hoy = new Date(); const h = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  return Math.max(1, Math.min(n, Math.floor((h - CONFIG.INICIO) / DAY / 7) + 1));
+}
+
+function render() {
+  if (!ESTADO) return;
+  const { acts, semanas, hitos } = ESTADO;
+  const cw = semanaActual(semanas.length), r = semanas[cw - 1], last = semanas[semanas.length - 1];
+  setText('k-total', F.usd(last.pv_acum)); setText('k-semanas', F.int(semanas.length)); setText('k-actual', F.int(cw));
+  setText('k-pv', F.usd(r.pv_acum)); setText('k-pct', F.pct(r.pct));
+  setText('c-total', F.short(last.pv_acum)); setText('c-semanas', F.int(semanas.length)); setText('c-fin', F.fecha(last.fin));
+  setText('c-actual', F.int(cw)); setText('c-ini', F.fecha(r.inicio)); setText('c-finsem', F.fecha(r.fin));
+  setText('c-pv', F.short(r.pv_acum)); setText('c-pct', F.pct(r.pct));
+
+  dibujarCurva($('chart-curva'), semanas, hitos, cw);
+  dibujarSemanal($('chart-semanal'), semanas, cw);
+
+  const tbA = $('tb-actual'); tbA.replaceChildren();
+  const enCurso = acts.filter((a) => a.sem_inicio && a.sem_inicio <= cw && cw <= a.sem_fin);
+  if (!enCurso.length) mensajeTabla('tb-actual', 5, 'No hay actividades programadas esta semana.');
+  enCurso.forEach((a) => filaTabla(tbA, [a.codigo, a.actividad, F.fecha(a.fecha_inicio), F.fecha(a.fecha_fin), { text: F.usd(a.presupuesto_usd), cls: 'num' }]));
+
+  const tot = d3.sum(acts, (a) => a.presupuesto_usd);
+  const tbE = $('tb-entregables'); tbE.replaceChildren();
+  d3.groups(acts, (a) => a.entregable).forEach(([e, xs]) => {
+    const s = d3.sum(xs, (a) => a.presupuesto_usd);
+    filaTabla(tbE, [e, { text: F.usd(s), cls: 'num' }, { text: F.pct(s / tot * 100), cls: 'num' },
+      F.fecha(d3.min(xs.filter((a) => a.fecha_inicio), (a) => a.fecha_inicio)), F.fecha(d3.max(xs, (a) => a.fecha_fin))]);
+  });
+
+  const tbH = $('tb-hitos'); tbH.replaceChildren();
+  hitos.forEach((h) => filaTabla(tbH, [h.codigo, h.hito, { text: h.sem_hoja == null ? '—' : F.int(h.sem_hoja), cls: 'num' }, { text: h.sem_fin == null ? '—' : F.int(h.sem_fin), cls: 'num' },
+    F.fecha(h.fecha_fin), { text: h.desfase == null ? '—' : (h.desfase > 0 ? '+' : '') + F.int(h.desfase), cls: 'num ' + (h.desfase > 12 ? 'bad' : h.desfase > 0 ? 'warn' : '') }]));
+
+  const ot5 = CONTRATO.find((c) => c.orden === 6).construccion_usd;
+  setText('q-suma', F.usd(tot)); setText('q-ot5', F.usd(ot5)); setText('q-dif', F.usd(ot5 - tot));
+  const sin = acts.filter((a) => a.sin_semana);
+  setText('sin-semana', sin.length ? sin.map((a) => a.codigo + ' ' + a.actividad + ' (' + F.usd(a.presupuesto_usd) + ')').join('; ') : 'ninguna');
+}
+
+function renderContrato() {
+  const tb = $('tb-contrato'); tb.replaceChildren();
+  CONTRATO.forEach((c) => filaTabla(tb, [c.documento, /^\d{4}-/.test(c.fecha) ? F.fecha(c.fecha) : c.fecha, { text: F.usd(c.adicion_usd), cls: 'num' },
+    { text: F.usd(c.construccion_usd), cls: 'num' }, { text: F.usd(c.total_usd), cls: 'num' + (c.orden === 5 ? ' bad' : '') }, c.plazo]));
+}
+
+function avisar(msg) { const b = $('banner'); b.textContent = msg; b.hidden = false; }
+
+async function cargar() {
+  $('link-carpeta').href = CONFIG.CARPETA_URL;
+  renderContrato();
+  const [crono, pres, hit, bol] = await Promise.allSettled([
+    leerHoja(CONFIG.EDT_ID, 'Cronograma', 'A5:F300'),
+    leerHoja(CONFIG.EDT_ID, 'Presupuesto', 'A5:F300'),
+    leerHoja(CONFIG.EDT_ID, 'Hitos', 'A1:F30'),
+    leerHoja(CONFIG.BOLETINES_ID, 'Boletines', 'A1:G2000')
+  ]);
+  const errores = [crono, pres, hit, bol].filter((p) => p.status === 'rejected').map((p) => p.reason.message);
+  if (errores.length) avisar([...new Set(errores)].join(' '));
+
+  if (bol.status === 'fulfilled') dibujarBoletines(construirBoletines(bol.value));
+  else { $('bol-ultimo').replaceChildren(Object.assign(document.createElement('p'), { className: 'err', textContent: 'No se pudo leer la hoja de boletines.' })); mensajeTabla('tb-boletines', 4, 'No se pudo leer la hoja de boletines.'); }
+
+  if (crono.status === 'fulfilled' && pres.status === 'fulfilled') {
+    const acts = construirActividades(crono.value, pres.value);
+    if (!acts.length) { avisar('Las hojas se leyeron pero no tienen el formato esperado (Cronograma A:F, Presupuesto A:F).'); return; }
+    ESTADO = { acts, semanas: construirSemanas(acts), hitos: hit.status === 'fulfilled' ? construirHitos(hit.value, acts) : [] };
+    render();
+  } else {
+    ['chart-curva', 'chart-semanal'].forEach((id) => $(id).replaceChildren(Object.assign(document.createElement('p'), { className: 'err', textContent: 'No se pudo leer la EDT.' })));
+    [['tb-actual', 5], ['tb-entregables', 5], ['tb-hitos', 6]].forEach(([id, n]) => mensajeTabla(id, n, 'No se pudo leer la EDT.'));
+  }
+  setText('leido', new Date().toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }));
+  if (bol.status === 'fulfilled') BOLETINES = construirBoletines(bol.value);
+}
+
+/* ============ CHAT CON EL ASISTENTE (API de Claude vía Worker) ============ */
+let BOLETINES = [];
+const HISTORIAL = [];
+
+function contextoProyecto() {
+  const L = [];
+  L.push('Fecha de hoy: ' + new Date().toISOString().slice(0, 10) + '. Inicio del proyecto: 2026-09-28 (semana 1). Plazo vigente: 124 semanas (Otrosí 3).');
+  if (ESTADO) {
+    const { acts, semanas, hitos } = ESTADO;
+    const cw = semanaActual(semanas.length), r = semanas[cw - 1], last = semanas[semanas.length - 1];
+    L.push(`Semana actual: ${cw} (${r.inicio} a ${r.fin}). Costo de construcción en la línea base: USD ${last.pv_acum.toFixed(2)}. Valor planeado acumulado al cierre de esta semana: USD ${r.pv_acum.toFixed(2)} (${r.pct.toFixed(1)} %). Fin planeado: ${last.fin}.`);
+    L.push('\nACTIVIDADES (código | actividad | semana inicio-fin | fechas | presupuesto USD):');
+    acts.forEach((a) => L.push(`${a.codigo} | ${a.actividad} | ${a.sem_inicio || '-'}-${a.sem_fin || '-'} | ${a.fecha_inicio || '-'} a ${a.fecha_fin || '-'} | ${Math.round(a.presupuesto_usd)}`));
+    L.push('\nHITOS (código | hito | semana según hoja Hitos | semana según cronograma | fecha):');
+    hitos.forEach((h) => L.push(`${h.codigo} | ${h.hito} | ${h.sem_hoja ?? '-'} | ${h.sem_fin ?? '-'} | ${h.fecha_fin || '-'}`));
+    L.push('\nVALOR PLANEADO SEMANAL (semana: acumulado USD):');
+    L.push(semanas.map((s) => `${s.semana}:${Math.round(s.pv_acum)}`).join(' '));
+  } else L.push('No se pudo leer la EDT en esta visita.');
+  L.push('\nCONTRATO Y OTROSÍES (valores según cada documento):');
+  CONTRATO.forEach((c) => L.push(`${c.documento} | ${c.fecha} | adición ${c.adicion_usd} | construcción ${c.construccion_usd} | total ${c.total_usd} | plazo ${c.plazo}`));
+  L.push('Hallazgo: el Otrosí 1 ya sumó los USD 306.700 del Otrosí 4 al costo de construcción y el Otrosí 4 los vuelve a sumar; el valor total escrito en el Otrosí 4 (USD 19.399.491,55) no cuadra con la cadena de otrosíes.');
+  if (BOLETINES.length) {
+    L.push('\nÚLTIMOS BOLETINES DE RIESGOS EXTERNOS:');
+    BOLETINES.slice(0, 3).forEach((b) => L.push(`[${b.fecha} · ${b.tipo} · ${b.nivel}] ${b.titular}\n${b.detalle}\nFuentes: ${b.fuentes}`));
+  }
+  return L.join('\n');
+}
+
+function agregarMensaje(tipo, texto, fuentes) {
+  const log = $('chat-log');
+  const d = document.createElement('div'); d.className = 'msg ' + tipo; d.textContent = texto;
+  if (fuentes && fuentes.length) {
+    const s = document.createElement('div'); s.className = 'srcs';
+    fuentes.forEach((f) => { const ok = safeUrl(f.url); if (!ok) return; const a = document.createElement('a'); a.href = ok; a.target = '_blank'; a.rel = 'noopener'; a.textContent = f.title || ok; s.appendChild(a); });
+    d.appendChild(s);
+  }
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+function codigoEquipo() {
+  let c = null;
+  try { c = localStorage.getItem('agrocarril_codigo'); } catch (e) {}
+  return c || '';
+}
+
+async function preguntar(texto) {
+  if (!CONFIG.WORKER_URL) { agregarMensaje('bot', 'El chat todavía no está conectado: falta poner la dirección del Worker en CONFIG.WORKER_URL (ver README).'); return; }
+  agregarMensaje('user', texto);
+  HISTORIAL.push({ role: 'user', content: texto });
+  const espera = agregarMensaje('bot wait', 'Pensando…');
+  $('chat-send').disabled = true;
+  try {
+    let r = await fetch(CONFIG.WORKER_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-team-code': codigoEquipo() },
+      body: JSON.stringify({ messages: HISTORIAL, context: contextoProyecto() }) });
+    if (r.status === 401) {
+      const c = window.prompt('Escribe el código del equipo para usar el asistente:');
+      if (c) { try { localStorage.setItem('agrocarril_codigo', c); } catch (e) {} }
+      r = await fetch(CONFIG.WORKER_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-team-code': c || '' },
+        body: JSON.stringify({ messages: HISTORIAL, context: contextoProyecto() }) });
+    }
+    const data = await r.json().catch(() => ({}));
+    espera.remove();
+    if (!r.ok) { HISTORIAL.pop(); agregarMensaje('bot', 'No pude responder: ' + (data.error || ('error ' + r.status))); return; }
+    HISTORIAL.push({ role: 'assistant', content: data.text });
+    agregarMensaje('bot', data.text, data.sources);
+  } catch (e) {
+    espera.remove(); HISTORIAL.pop();
+    agregarMensaje('bot', 'No pude conectarme con el asistente. Revisa tu conexión e intenta de nuevo.');
+  } finally { $('chat-send').disabled = false; }
+}
+
+$('chat-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const t = $('chat-input').value.trim(); if (!t) return;
+  $('chat-input').value = ''; preguntar(t);
+});
+$('chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chat-form').requestSubmit(); } });
+$('chips').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') preguntar(e.target.textContent); });
+
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 150); });
+cargar();
+</script>
+</body>
+</html>
